@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estudio de canciones</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="cancion.css"></head><body>
+<header><h1>Estudio de canciones</h1><nav><a href="index.html">← Taller de voz</a></nav></header>
+<main id="app">
+<aside><h2>Sonidos</h2>
+<div class="row"><button id="bfile" class="big">Cargar audio / instrumental</button><input id="ffile" type="file" accept="audio/*" multiple hidden></div>
+<div class="row"><button id="bjson">Importar voces (.json)</button><button id="breload">Recargar voces</button><input id="fjson" type="file" accept=".json" hidden></div>
+<input id="q" placeholder="Buscar…" style="width:100%"><div id="lib"></div></aside>
+<div>
+<div class="row tools"><button id="b0" title="Cursor al principio">⏮</button><button id="bp" class="big">▶</button><button id="bs" title="Parar">⏹</button><span id="time" class="mono">0:00.0</span><span class="sp"></span>
+<label>BPM <input id="bpm" type="number" value="100" min="30" max="300"></label>
+<label>Rejilla <select id="grid"><option value="0">Libre</option><option value="1" selected>Negra</option><option value=".5">Corchea</option><option value=".25">Semicorchea</option></select></label>
+<button id="zo">−</button><button id="zi">+</button></div>
+<div id="tl"><div id="heads"></div><div id="wrap"><div id="inner"><canvas id="cv"></canvas><div id="ph"></div></div></div></div>
+<div class="row"><button id="badd">+ Pista</button><label>Volumen general <input id="mv" type="range" min="0" max="1.2" step=".05" value="1"></label>
+<label><input type="checkbox" id="norm" checked> Nivelar al exportar</label><span class="sp"></span><button id="bexp" class="big">⬇ Exportar mezcla WAV</button></div>
+<div id="sp"></div>
+<p class="hint">Clic en una voz de la lista (+) la coloca en la pista seleccionada, en el cursor, y el cursor salta a su final para encadenar sílabas. Arrastra los bloques para moverlos (también entre pistas). Espacio: reproducir. Supr: borrar.</p>
+</div></main><div id="toast"></div><script src="cancion.js"></script></body></html>
