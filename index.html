@@ -1,41 +1,102 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Taller de voz · TTS por sílabas</title>
+<title>Taller de voz + Twitch</title>
 <link rel="stylesheet" href="style.css"></head><body>
 <header><h1>Taller de voz</h1>
-<nav id="tabs"><a href="cancion.html">Estudio de canciones</a><button data-t="rec" class="on">Grabaciones</button><button data-t="edit">Editor</button><button data-t="gen">Generador</button><button data-t="lib">Biblioteca</button></nav></header>
+<nav id="tabs"><button data-t="quick" class="on">Inicio · Grabación rápida</button><button data-t="gen">Generador</button><button data-t="twitch">Twitch</button><button data-t="lib">Biblioteca</button><span class="sep"></span><button data-t="guide" class="adv">Uno a uno</button><button data-t="rec" class="adv">Grabar</button><button data-t="edit" class="adv">Recortar</button></nav></header>
 <main>
-<section id="rec" class="on"><h2>Grabar un fragmento</h2>
-<p class="hint">Escribe lo que vas a decir (ma, tra, ción, hola…) y pulsa grabar. Al parar se abre el editor para recortarlo.</p>
+<section id="quick" class="on"><h2>Grabación rápida</h2>
+<p class="hint">Sin vocales larguísimas ni 100 grabaciones: lees una lista corta <b>de una sola vez</b> y la app corta cada sílaba, le pone nombre y <b>saca ella sola las consonantes sueltas</b>. Con el paquete Básico (≈1 minuto) ya se puede decir cualquier palabra; los demás solo la hacen sonar más natural.</p>
+<div id="q1">
+<div class="tip"><b>Cómo va:</b> eliges un paquete, pulsas Grabar y lees lo que aparece en pantalla, <b>una vez cada cosa, corta y plana</b> (como una lista: mismo tono y volumen, sin alargar). El siguiente sale solo. Al terminar revisas el resultado y listo.</div>
+<div class="row opts"><label>Ritmo <b id="qintv">1.6 s</b><input id="qint" type="range" min="1" max="3" step=".1" value="1.6"></label>
+<label>Avance<select id="qmode"><option value="auto">Automático</option><option value="man">Yo lo paso (Espacio)</option></select></label></div>
+<div id="qpacks"></div>
+<p id="qdone" class="okn" hidden></p>
+<h3 class="sub">Prueba tu voz</h3>
+<div class="row"><input id="qtest" value="hola, buenos días" aria-label="Texto de prueba"><button id="qplay" class="big">▶ Probar</button></div>
+<p id="qcov" class="hint"></p>
+</div>
+<div id="q2" hidden><div class="qstage"><div id="qlvl" class="lvl" title="Nivel del micrófono"><i></i></div><div id="qcnt" class="hint"></div>
+<div id="qbig">3</div><div id="qhint" class="hint"></div><div id="qnext" class="hint"></div><div class="bar"><i id="qbar"></i></div>
+<div class="row c"><button id="qnbtn" class="big">Siguiente (Espacio)</button><button id="qcancel" class="danger">Cancelar</button></div></div></div>
+<div id="q3" hidden><h3 class="sub">Revisa lo que he cortado</h3><p id="qsum" class="hint"></p>
+<canvas id="qcv" width="1000" height="130"></canvas><p class="hint">Haz clic en una franja para oírla. Verde = seguro, ámbar = dudoso.</p>
+<div class="row"><label>Sensibilidad del corte <b id="qsv">1.0</b><input id="qsens" type="range" min=".4" max="3" step=".1" value="1"></label></div>
+<div id="qrows"></div>
+<div class="row"><button id="qsave" class="big">Guardar lo marcado</button><button id="qagain">Guardar y repetir las que faltan</button><button id="qall">Marcar todas</button><button id="qdisc" class="danger">Descartar</button></div></div>
+</section>
+
+<section id="twitch"><h2>Chat de Twitch con tu voz</h2>
+<div id="twhead"><p class="hint">Lee en voz alta cada mensaje del chat de un canal de Twitch con <b>la voz que has creado aquí</b>. No pide cuenta ni token (entra en modo solo lectura) y todo ocurre en tu navegador.</p>
+<p id="twvoz" class="info"></p>
+<div class="row"><input id="twchan" data-tw="channel" placeholder="nombre del canal de Twitch" autocomplete="off" aria-label="Canal"><button id="twcon" class="big">Conectar</button><span id="twst" class="pill off">Desconectado</span></div>
+<div class="row"><button id="twtest">▶ Probar la voz</button><button id="twimp">Importar voz (.json)</button><button id="twrec">Grabar mi voz</button></div></div>
+<details><summary>Cómo se lee</summary><div class="inner">
+<div class="grid"><label>Volumen <b data-twv="vol"></b><input type="range" data-tw="vol" min="0" max="1" step=".05"></label>
+<label>Velocidad <b data-twv="spd"></b><input type="range" data-tw="spd" min=".6" max="1.6" step=".05"></label>
+<label>Suavizado entre sonidos <b data-twv="jn"></b><input type="range" data-tw="jn" min="0" max="60" step="1"></label>
+<label>Pausa entre palabras <b data-twv="pw"></b><input type="range" data-tw="pw" min="0" max="600" step="10"></label></div>
+<div class="row opts"><label class="chk"><input type="checkbox" data-tw="eq"> Igualar volumen de sonidos</label><label class="chk"><input type="checkbox" data-tw="ses"> Seseo (z y c = s)</label><label class="chk"><input type="checkbox" data-tw="rname"> Decir el nombre («Ana dice…»)</label></div></div></details>
+<details><summary>Filtros</summary><div class="inner">
+<label>Quién puede hablar<select data-tw="who"><option value="all">Todo el mundo</option><option value="subs">Suscriptores, VIP y mods</option><option value="mods">Solo mods</option></select></label>
+<div class="row opts"><label class="chk"><input type="checkbox" data-tw="cmd"> Ignorar comandos (!algo)</label></div>
+<label>Ignorar usuarios (separados por comas)<input data-tw="ign" autocomplete="off"></label>
+<label>Palabras que no se leen (se omite el mensaje entero)<input data-tw="blk" placeholder="palabra1, palabra2" autocomplete="off"></label>
+<div class="grid"><label>Máx. caracteres<input type="number" data-tw="max" min="10" max="500"></label><label>Máx. en cola<input type="number" data-tw="qmax" min="1" max="50"></label><label>Espera por usuario (s)<input type="number" data-tw="cd" min="0" max="300"></label></div></div></details>
+<details><summary>Usarlo en OBS / compartir el enlace</summary><div class="inner">
+<p class="hint">Este enlace abre la web ya conectada al canal y sin menús, solo con el chat. Añádelo en OBS como fuente <b>Navegador</b> (o ábrelo en una pestaña). La voz se usa del navegador donde la hayas creado o importado; en OBS usa «Interactuar» para importarla la primera vez.</p>
+<div class="row"><input id="twlink" readonly aria-label="Enlace"><button id="twcopy">Copiar</button></div>
+<label class="chk"><input type="checkbox" data-tw="auto"> Conectar solo al abrir esta página</label></div></details>
+<div id="twlogwrap"><div class="row"><button id="twpause">⏸ Pausar</button><button id="twskip">⏭ Saltar</button><button id="twflush">Vaciar cola</button><span id="twq" class="hint"></span></div>
+<div id="twlog"></div></div>
+<p id="twmiss" class="warn"></p>
+<div class="row" id="twtry"><input id="twmsg" placeholder="Escribe un mensaje de prueba y pulsa Enter" autocomplete="off"><button id="twsend">Enviar</button></div>
+</section>
+
+<section id="guide"><h2>Guía de sonidos (uno a uno)</h2>
+<p class="hint">Modo avanzado: graba cada sonido por separado. Si lo que quieres es ir rápido, usa <b>Grabación rápida</b> en Inicio.</p>
+<p class="hint">Ve en orden: <b>1)</b> las 5 vocales, <b>2)</b> sílabas (Ga, Gue, Gui, Go, Gu, Ka, Ke, Ki…) y <b>3)</b> sonidos sueltos (solo la K, solo la S…). El generador usa primero lo más largo que tengas (sílabas) y rellena con sonidos sueltos. Puedes hacer solo una parte y probar ya.</p>
+<div class="prog"><div class="bar"><i id="gbar"></i></div><b id="gcount"></b><button id="gnext" class="big">Siguiente que falta →</button></div>
+<div id="gcards"></div></section>
+
+<section id="rec"><h2>Grabar un fragmento</h2>
+<p class="hint">Escribe el nombre del sonido (k, a, ch…) o de la sílaba/palabra (ma, ción, hola…) y pulsa grabar. Al parar se abre el editor.</p>
+<div id="rtip" class="tip" hidden></div>
 <div class="row"><input id="rname" placeholder="Texto del fragmento" autocomplete="off"><button id="rbtn" class="big">● Grabar</button></div>
 <p id="rinfo" class="hint"></p></section>
 
 <section id="edit"><h2>Editor de audio</h2>
 <p id="eempty" class="hint">No hay nada abierto. Graba algo o pulsa «Editar» en la biblioteca.</p>
 <div id="ebox" hidden>
+<div id="etip" class="tip" hidden></div>
 <div class="row"><input id="ename" placeholder="Nombre"><button id="esave" class="big">Guardar recorte</button></div>
 <div id="wrap"><div id="inner"><canvas id="cv"></canvas><div id="ph"></div></div></div>
 <div class="row tools">
 <button id="b0" title="Volver al principio">⏮</button><button id="bplay">▶ Todo</button><button id="bsel">▶ Selección</button><button id="bpause">⏸</button><button id="bstop">⏹</button>
 <span class="sp"></span>
 <button id="zout">−</button><button id="zin">+</button><button id="zfit">Ver todo</button><button id="zsel">Zoom a selección</button>
-<button id="ball">Seleccionar todo</button><button id="bundo">↩ Deshacer</button></div>
+<button id="bsug" class="acc" title="Propone el corte según el sonido">✨ Sugerir corte</button><button id="bsil">Quitar silencios</button><button id="ball">Seleccionar todo</button><button id="bundo">↩ Deshacer</button></div>
 <p id="einfo" class="mono"></p>
 <p class="hint">Arrastra los bordes de la selección. Ctrl + rueda: zoom. Barra inferior: desplazamiento.</p></div></section>
 
 <section id="gen"><h2>Generador de voz</h2>
-<textarea id="gtext" rows="4" placeholder="Escribe aquí: hola mundo"></textarea>
+<textarea id="gtext" rows="3" placeholder="Escribe aquí: hola mundo"></textarea>
+<div class="row exs"><span class="hint">Probar:</span><button class="ex">hola mundo</button><button class="ex">buenos días</button><button class="ex">la guitarra es bonita</button><button class="ex">el perro corre rápido</button></div>
 <div class="grid"><label>Velocidad <b id="vs">1.00×</b><input id="spd" type="range" min=".5" max="2" step=".05" value="1"></label>
-<label>Pausa entre sílabas <b id="vp">30 ms</b><input id="pS" type="range" min="0" max="300" step="5" value="30"></label>
+<label>Pausa entre sílabas <b id="vp">0 ms</b><input id="pS" type="range" min="0" max="300" step="5" value="0"></label>
+<label>Suavizado entre sonidos <b id="vj">12 ms</b><input id="jn" type="range" min="0" max="60" step="1" value="12"></label>
 <label>Pausa entre palabras <b id="vw">250 ms</b><input id="pW" type="range" min="0" max="1000" step="10" value="250"></label>
 <label>Fusión de vocales <b id="vf">80 ms</b><input id="fus" type="range" min="0" max="200" step="5" value="80"></label></div>
+<div class="row opts"><label class="chk"><input type="checkbox" id="eq" checked> Igualar volumen de los sonidos</label><label class="chk"><input type="checkbox" id="ses"> Seseo (z y c = s)</label></div>
 <div class="row"><button id="gplay" class="big">▶ Reproducir</button><button id="gdl">⬇ Descargar WAV</button></div>
-<p id="gwarn" class="warn"></p><div id="plan"></div></section>
+<p id="gwarn" class="warn"></p><button id="gfix" hidden>Ir a la guía y grabar lo que falta</button><div id="plan"></div></section>
 
 <section id="lib"><h2>Biblioteca</h2>
 <div class="row"><input id="q" placeholder="Buscar…"><select id="flt"><option value="">Todos</option><option value="s">Cortos (1–3 letras)</option><option value="l">Largos (4+)</option></select>
 <button id="bexp">Exportar copia</button><button id="bimp">Importar copia</button><input id="fimp" type="file" accept=".json" hidden></div>
+<div class="row libtools"><label class="chk"><input type="checkbox" id="lall"> Seleccionar todo</label><span id="lsel" class="hint"></span><span class="sp"></span><button id="bdels">Eliminar seleccionados</button><button id="bdela" class="danger">Eliminar todo</button></div>
 <div id="list"></div></section>
 </main><div id="toast"></div>
-<script src="script.js"></script></body></html>
+<script src="tts-core.js"></script><script src="script.js"></script><script src="quick.js"></script><script src="twitch.js"></script></body></html>

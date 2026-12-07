@@ -1,10 +1,14 @@
 /* Taller de voz: TTS por concatenación de grabaciones propias. Sin servidores ni IA. */
-const $=s=>document.querySelector(s), SR=44100;
+const $=s=>document.querySelector(s), {SR,PH,SYL,VOW,itemOf,g2p,tokensOfName,planWord,xfade,cat,resample,normGain,trimSil,snapSel,suggest}=TTS;
 let ctx; const AC=()=>ctx||(ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:SR}));
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m,err){const t=$('#toast');t.textContent=m;t.className=err?'er':'';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
-function show(t){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t=='lib')renderLib();if(t=='gen')refreshPlan();if(t=='edit'&&ed)draw()}
+function show(t){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t=='lib')renderLib();if(t=='gen')refreshPlan();if(t=='guide')renderGuide();if(t=='quick'&&window.qRender)qRender();if(t=='twitch'&&window.twRender)twRender();if(t=='rec')rtip();if(t=='edit'&&ed)draw()}
 $('#tabs').onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);
+const tipHTML=p=>`<b>Di «${esc(p.say)}»</b> <span class="tag">${({vocal:'vocal',syl:'sílaba',tsyl:'sílaba',exp:'sonido suelto · solo la consonante',tap:'sonido suelto · golpe de lengua'})[p.t]||'sonido suelto · sostenido'}</span><p>${esc(p.how)}</p>`;
+function setTip(el,name){const p=itemOf(name);el.hidden=!p;if(p)el.innerHTML=tipHTML(p)}
+const rtip=()=>setTip($('#rtip'),$('#rname').value),etip=()=>ed&&setTip($('#etip'),$('#ename').value);
+$('#rname').oninput=rtip;
 
 /* ---------- Almacenamiento (IndexedDB) ---------- */
 const db=new Promise((ok,ko)=>{const r=indexedDB.open('vozdb',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
@@ -33,7 +37,7 @@ $('#rbtn').onclick=async()=>{
  catch(e){return toast(e.name=='NotAllowedError'?'Permiso de micrófono denegado: actívalo en el candado de la barra de direcciones.':'No se pudo abrir el micrófono: '+e.message,1)}
  chunks=[];mr=new MediaRecorder(stream);mr.ondataavailable=e=>chunks.push(e.data);
  mr.onstop=async()=>{clearInterval(tmr);stream.getTracks().forEach(t=>t.stop());$('#rbtn').textContent='● Grabar';$('#rbtn').classList.remove('rec');$('#rinfo').textContent='';
-  try{openEditor({data:await decode(new Blob(chunks)),name:$('#rname').value.trim(),id:replaceId})}catch(e){toast('No se pudo leer la grabación: '+e.message,1)}};
+  try{openEditor({data:await decode(new Blob(chunks)),name:$('#rname').value.trim(),id:replaceId,auto:true})}catch(e){toast('No se pudo leer la grabación: '+e.message,1)}};
  mr.start();t0r=Date.now();$('#rbtn').textContent='■ Parar';$('#rbtn').classList.add('rec');
  tmr=setInterval(()=>$('#rinfo').textContent='Grabando… '+((Date.now()-t0r)/1000).toFixed(1)+' s',100)};
 
@@ -41,7 +45,11 @@ $('#rbtn').onclick=async()=>{
 let ed=null,hist=[],drag=-1,esrc=null,playing=false,pFrom=0,pTo=0,pT0=0;
 const wrap=$('#wrap'),inner=$('#inner'),cv=$('#cv'),ph=$('#ph');
 function openEditor(o){stopEd();ed={...o,pps:1,buf:mkBuf(o.data)};const d=o.data.length/SR;ed.sel=[0,d];hist=[];
- $('#ename').value=o.name;$('#eempty').hidden=true;$('#ebox').hidden=false;show('edit');ed.pps=Math.min(wrap.clientWidth/d,30000/d);draw()}
+ $('#ename').value=o.name;$('#eempty').hidden=true;$('#ebox').hidden=false;show('edit');ed.pps=Math.min(wrap.clientWidth/d,30000/d);draw();etip();
+ if(o.auto&&itemOf(o.name)){ed.sel=suggest(o.data,itemOf(o.name).t);draw();toast('Corte sugerido. Pulsa «▶ Selección» para comprobarlo y ajusta los bordes si hace falta.')}}
+$('#ename').oninput=etip;
+$('#bsil').onclick=()=>{if(!ed)return;hist.push([...ed.sel]);ed.sel=trimSil(ed.data);draw()};
+$('#bsug').onclick=()=>{if(!ed)return;const p=itemOf($('#ename').value);if(!p)return toast('Pon como nombre el sonido (k, a, ch…) para sugerir el corte.',1);hist.push([...ed.sel]);ed.sel=suggest(ed.data,p.t);draw();toast('Corte sugerido: compruébalo con «▶ Selección».')};
 const dur=()=>ed.data.length/SR;
 function draw(){if(!ed)return;const n=ed.data.length,d=dur(),fit=Math.max(wrap.clientWidth,1)/d;ed.pps=Math.min(Math.max(ed.pps,fit),30000/d);
  const W=Math.max(wrap.clientWidth,Math.ceil(d*ed.pps)),H=220,k=W*devicePixelRatio>30000?1:devicePixelRatio;ed.W=W;
@@ -75,70 +83,92 @@ function stopEd(){if(esrc){esrc.onended=null;try{esrc.stop()}catch{}esrc=null}pl
 $('#bplay').onclick=()=>playEd(0,dur());$('#bsel').onclick=()=>playEd(ed.sel[0],ed.sel[1]);$('#bstop').onclick=stopEd;
 $('#bpause').onclick=()=>{if(ctx)ctx.state=='running'?ctx.suspend():ctx.resume()};
 $('#esave').onclick=async()=>{const name=$('#ename').value.trim();if(!name)return toast('Escribe un nombre para el fragmento.',1);
- const [s,e]=ed.sel,seg=ed.data.slice(Math.floor(s*SR),Math.ceil(e*SR));if(seg.length<10)return toast('La selección es demasiado corta.',1);
+ const [s,e]=snapSel(ed.data,ed.sel),seg=ed.data.slice(Math.floor(s*SR),Math.ceil(e*SR));if(seg.length<10)return toast('La selección es demasiado corta.',1);
  const id=ed.id||crypto.randomUUID();await putClip({id,name,dur:seg.length/SR,wav:toWav(seg)});stopEd();ed=null;replaceId=null;$('#rname').value='';
- $('#ebox').hidden=true;$('#eempty').hidden=false;toast('Guardado «'+name+'»');show('lib')};
+ $('#ebox').hidden=true;$('#eempty').hidden=false;toast('Guardado «'+name+'»');show(itemOf(name)?'guide':'lib')};
 
 /* ---------- Biblioteca ---------- */
-function renderLib(){const q=$('#q').value.trim().toLowerCase(),f=$('#flt').value;
- const l=clips.filter(c=>c.name.toLowerCase().includes(q)&&(!f||(f=='s')==(c.name.length<=3)));
- $('#list').innerHTML=l.length?l.map(c=>`<div class="item" data-id="${c.id}"><b>${esc(c.name)}</b><span>${(c.dur*1000).toFixed(0)} ms</span>
- <button data-a="p">▶</button><button data-a="e">Editar recorte</button><button data-a="n">Renombrar</button><button data-a="r">Regrabar</button><button data-a="d">Eliminar</button></div>`).join(''):'<p class="hint">No hay fragmentos. Graba el primero en «Grabaciones».</p>'}
+const selIds=new Set();
+const libList=()=>{const q=$('#q').value.trim().toLowerCase(),f=$('#flt').value;return clips.filter(c=>c.name.toLowerCase().includes(q)&&(!f||(f=='s')==(c.name.length<=3)))};
+function libInfo(){const n=selIds.size;$('#lsel').textContent=n?n+' seleccionados':clips.length+' fragmentos';$('#bexp').textContent=n?'Exportar seleccionados ('+n+')':'Exportar copia';$('#bdels').disabled=!n;$('#bdela').disabled=!clips.length;
+ const l=libList();$('#lall').checked=!!l.length&&l.every(c=>selIds.has(c.id))}
+function renderLib(){[...selIds].forEach(id=>{if(!clips.some(c=>c.id==id))selIds.delete(id)});const l=libList();
+ $('#list').innerHTML=l.length?l.map(c=>`<div class="item" data-id="${c.id}"><input type="checkbox" class="ck"${selIds.has(c.id)?' checked':''}><b>${esc(c.name)}</b><span>${(c.dur*1000).toFixed(0)} ms</span>
+ <button data-a="p">▶</button><button data-a="e">Editar recorte</button><button data-a="n">Renombrar</button><button data-a="r">Regrabar</button><button data-a="d">Eliminar</button></div>`).join(''):'<p class="hint">No hay fragmentos. Graba el primero desde la Guía de sonidos.</p>';libInfo()}
 $('#q').oninput=$('#flt').onchange=renderLib;
+$('#list').onchange=ev=>{if(!ev.target.classList.contains('ck'))return;const id=ev.target.closest('.item').dataset.id;ev.target.checked?selIds.add(id):selIds.delete(id);libInfo()};
+$('#lall').onchange=ev=>{libList().forEach(c=>ev.target.checked?selIds.add(c.id):selIds.delete(c.id));renderLib()};
 $('#list').onclick=async ev=>{const a=ev.target.dataset.a,id=ev.target.closest('.item')?.dataset.id,c=clips.find(x=>x.id==id);if(!a||!c)return;
  if(a=='p')preview(await getData(c));
  if(a=='e')openEditor({data:await getData(c),name:c.name,id:c.id});
  if(a=='n'){const n=prompt('Nuevo nombre:',c.name);if(n&&n.trim()){await putClip({...c,name:n.trim()});renderLib()}}
  if(a=='r'){replaceId=c.id;$('#rname').value=c.name;show('rec');toast('Graba de nuevo «'+c.name+'»: sustituirá al anterior.')}
  if(a=='d'&&confirm('¿Eliminar «'+c.name+'»?')){await delClip(id);renderLib()}};
+async function delMany(ids){ids.forEach(id=>cache.delete(id));await tx('readwrite',s=>{ids.forEach(id=>s.delete(id))});await load()}
+$('#bdels').onclick=async()=>{const n=selIds.size;if(n&&confirm('¿Eliminar los '+n+' fragmentos seleccionados?')){await delMany([...selIds]);selIds.clear();renderLib();toast('Eliminados '+n+'.')}};
+$('#bdela').onclick=async()=>{if(!clips.length)return;if(confirm('¿Eliminar TODA la biblioteca ('+clips.length+' fragmentos)? No se puede deshacer. Exporta una copia antes si quieres conservarla.')&&confirm('Última confirmación: borrar todo.')){const n=clips.length;await delMany(clips.map(c=>c.id));selIds.clear();renderLib();toast('Biblioteca vacía ('+n+' eliminados).')}};
 const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 const dl=(blob,n)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
-$('#bexp').onclick=async()=>{if(!clips.length)return toast('La biblioteca está vacía.',1);
- dl(new Blob([JSON.stringify(await Promise.all(clips.map(async c=>({id:c.id,name:c.name,dur:c.dur,wav:await b64(c.wav)}))))],{type:'application/json'}),'copia-voz.json')};
+$('#bexp').onclick=async()=>{const l=selIds.size?clips.filter(c=>selIds.has(c.id)):clips;if(!l.length)return toast('No hay nada que exportar.',1);
+ dl(new Blob([JSON.stringify(await Promise.all(l.map(async c=>({id:c.id,name:c.name,dur:c.dur,wav:await b64(c.wav)}))))],{type:'application/json'}),selIds.size?'copia-voz-seleccion.json':'copia-voz.json');toast('Exportados '+l.length+' fragmentos.')};
 $('#bimp').onclick=()=>$('#fimp').click();
-$('#fimp').onchange=async ev=>{try{const arr=JSON.parse(await ev.target.files[0].text());
- for(const c of arr)await putClip({id:c.id,name:c.name,dur:c.dur,wav:await (await fetch(c.wav)).blob()});renderLib();toast('Importados '+arr.length+' fragmentos.')}catch(e){toast('Copia no válida: '+e.message,1)}ev.target.value=''};
+$('#fimp').onchange=async ev=>{try{const arr=JSON.parse(await ev.target.files[0].text()),rows=[];
+ for(const c of arr)rows.push({id:c.id,name:c.name,dur:c.dur,wav:await (await fetch(c.wav)).blob()});
+ rows.forEach(r=>cache.delete(r.id));await tx('readwrite',s=>{rows.forEach(r=>s.put(r))});await load();renderLib();toast('Importados '+rows.length+' fragmentos.')}catch(e){toast('Copia no válida: '+e.message,1)}ev.target.value=''};
 
-/* ---------- Generador por concatenación ---------- */
-const key=s=>s.toLowerCase().replace(/ñ/g,'#').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/#/g,'ñ');
+/* ---------- Guía de sonidos: 1 vocales · 2 sílabas · 3 sonidos sueltos ---------- */
+const seseo=()=>$('#ses').checked;
+const SHORT={cont:'Sostenlo ~1 s; deja el centro estable (150–250 ms).',exp:'Solo la consonante, justo antes de la vocal.',vocal:'Larga y constante; deja el centro estable.'};
+const asItem=p=>({name:p.k,label:p.k,say:p.say,how:p.how,t:p.t,ej:p.ej,short:p.k=='rr'||p.k=='r'?p.how:SHORT[p.t]});
+const STEPS=[{n:'Paso 1 · Vocales',items:PH.filter(p=>p.t=='vocal').map(asItem)},
+ {n:'Paso 2 · Sílabas (cada consonante con las 5 vocales)',groups:TTS.CONS.map(c=>({c,items:SYL.filter(x=>x.c==c)}))},
+ {n:'Paso 3 · Sonidos sueltos (solo la consonante)',items:PH.filter(p=>p.t!='vocal').map(asItem)}];
+STEPS[1].items=SYL;const ALL=[...STEPS[0].items,...SYL,...STEPS[2].items];
+const tkKey=n=>tokensOfName(n,false).join('.');let have=new Map(),gOpen=null;
+const clipFor=n=>have.get(tkKey(n));
+function renderGuide(){have=new Map();clips.forEach(c=>{const k=tkKey(c.name);if(!have.has(k))have.set(k,c)});
+ const done=l=>l.filter(i=>clipFor(i.name)).length,tot=ALL.length,ok=done(ALL);
+ $('#gcount').textContent=ok+' de '+tot;$('#gbar').style.width=ok/tot*100+'%';$('#gnext').hidden=ok==tot;
+ if(gOpen==null){gOpen=STEPS.findIndex(s=>done(s.items)<s.items.length);if(gOpen<0)gOpen=0}
+ const btn=(i)=>clipFor(i.name)?`<button data-a="p" title="Escuchar">▶</button><button data-a="r" title="Regrabar">↻</button>`:`<button data-a="r" class="big" title="Grabar">●</button>`;
+ $('#gcards').innerHTML=STEPS.map((st,si)=>`<details data-s="${si}"${gOpen==si?' open':''}><summary>${st.n} <span class="cnt">${done(st.items)}/${st.items.length}</span></summary>`+
+  (st.groups?st.groups.map(g=>{const p=PH.find(x=>x.k==g.c);return `<div class="sg"><div class="sgh"><b>${esc(g.c.toUpperCase())}</b><small>${esc(p.ej)}</small></div><div class="sgc">`+
+    g.items.map(i=>`<div class="sy${clipFor(i.name)?' ok':''}" data-n="${esc(i.name)}" title="${esc(i.how)}"><span>${esc(i.label)}</span>${btn(i)}</div>`).join('')+'</div></div>'}).join('')
+  :'<div class="cards">'+st.items.map(i=>`<div class="gc${clipFor(i.name)?' ok':''}" data-n="${esc(i.name)}"><div class="gl">${esc(i.label)}</div><div class="gm"><b>«${esc(i.say)}»</b><small>${esc(i.ej||'')}</small><p>${esc(i.short)}</p></div><div class="gb">${btn(i)}</div></div>`).join('')+'</div>')+'</details>').join('')}
+$('#gcards').addEventListener('toggle',e=>{if(e.target.open&&e.target.dataset.s!=null)gOpen=+e.target.dataset.s},true);
+function startRec(name){const c=clipFor(name);replaceId=c?c.id:null;$('#rname').value=name;show('rec');if(c)toast('Regrabar «'+name+'»: sustituirá al anterior.')}
+$('#gcards').onclick=async ev=>{const a=ev.target.dataset.a,n=ev.target.closest('[data-n]')?.dataset.n;if(!a||!n)return;
+ if(a=='p'){const c=clipFor(n);if(c)preview(await getData(c))}if(a=='r')startRec(n)};
+$('#gnext').onclick=()=>{const i=ALL.find(i=>!clipFor(i.name));if(i)startRec(i.name)};
+
+/* ---------- Generador por fonemas ----------
+   Texto → fonemas → piezas grabadas (lo más largo posible). Lo que no esté entero se completa con sonidos sueltos. */
 let plan=[];
-/* Segmentación por programación dinámica. Además de piezas consecutivas, permite que dos piezas
-   COMPARTAN una vocal (ti + in = «tin»): la segunda empieza en la misma vocal con la que acaba la primera
-   y luego se fusionan con un fundido (campo ov). */
-const VOC=/[aeiouáéíóúü]/;
-function buildPlan(){const map=new Map();clips.forEach(c=>map.set(key(c.name),c));const maxL=Math.max(1,...[...map.keys()].map(k=>k.length));
- plan=$('#gtext').value.toLowerCase().split(/\s+/).map(w=>w.replace(/[^\p{L}\p{N}]/gu,'')).filter(Boolean).map(w=>{
-  const k=key(w),n=k.length,best=[{c:0}];
-  for(let i=1;i<=n;i++){best[i]={c:1e9};
-   for(let j=Math.max(0,i-maxL);j<i;j++){const cl=map.get(k.slice(j,i));
-    if(cl){if(best[j].c+1<best[i].c)best[i]={c:best[j].c+1,p:j,s:j,cl};
-     const pv=best[j+1]; /* solape: la pieza anterior termina en k[j] (vocal) y esta empieza en k[j] */
-     if(VOC.test(k[j])&&i-j>=2&&pv&&pv.cl&&pv.s<j&&pv.c+1.5<best[i].c)best[i]={c:pv.c+1.5,p:j+1,s:j,cl,ov:true}}
-    else if(i-j==1&&best[j].c+100<best[i].c)best[i]={c:best[j].c+100,p:j,s:j}}}
-  const segs=[];for(let i=n;i>0;i=best[i].p){const b=best[i],t=w.slice(b.s,i);
-   if(b.cl)segs.unshift({t,c:b.cl,ov:b.ov});else if(segs[0]&&!segs[0].c)segs[0].t=t+segs[0].t;else segs.unshift({t,c:null})}
-  return{w,segs}})}
-function refreshPlan(){buildPlan();const miss=[];
- $('#plan').innerHTML=plan.map((p,wi)=>'<div class="word">'+p.segs.map((s,si)=>{if(!s.c)miss.push(`«${s.t}» (en «${p.w}»)`);return `<span class="chip${s.c?'':' no'}${s.ov?' ov':''}" data-w="${wi}" data-s="${si}" title="${s.c?(s.ov?'Se fusiona con la anterior · clic para escuchar':'Clic para escuchar'):'Falta grabar'}">${esc(s.t)}</span>`}).join('')+'</div>').join('');
- $('#gwarn').textContent=!clips.length?'No hay grabaciones todavía.':miss.length?'No se puede pronunciar: '+miss.join(', ')+'. Graba esos fragmentos.':''}
+function buildPlan(){const map=new Map();let maxL=1;
+ clips.forEach(c=>{const t=tokensOfName(c.name,seseo());if(!t.length)return;const k=t.join('.');if(!map.has(k))map.set(k,c);maxL=Math.max(maxL,t.length)});
+ plan=$('#gtext').value.split(/\s+/).map(w=>w.replace(/[^\p{L}\p{N}]/gu,'')).filter(Boolean).map(w=>({w,segs:planWord(g2p(w,seseo()),map,maxL)}))}
+function refreshPlan(){buildPlan();const miss=new Set();
+ $('#plan').innerHTML=plan.map((p,wi)=>'<div class="word"><small>'+esc(p.w)+'</small><div>'+p.segs.map((s,si)=>{if(!s.c)s.tk.forEach(t=>miss.add(t));
+  return `<span class="chip${s.c?'':' no'}${s.ov?' ov':''}" data-w="${wi}" data-s="${si}" title="${s.c?(s.ov?'Se fusiona con la anterior · clic para escuchar':'Clic para escuchar'):'Falta grabar'}">${esc(s.t)}</span>`}).join('')+'</div></div>').join('');
+ $('#gwarn').textContent=!clips.length?'No hay grabaciones todavía. Empieza por la Guía de sonidos.':miss.size?'Faltan estos sonidos: '+[...miss].join(', ')+'.':'';
+ $('#gfix').hidden=!(miss.size||!clips.length)}
+$('#gfix').onclick=()=>{const m=$('#gwarn').textContent.match(/: (.*)\./),k=m&&m[1].split(', ').find(x=>PH.some(p=>p.k==x));k?startRec(k):show('guide')};
 $('#plan').onclick=async ev=>{const{w,s}=ev.target.dataset;if(w!=null&&plan[w].segs[s].c)preview(await getData(plan[w].segs[s].c))};
-$('#gtext').oninput=refreshPlan;
-[['fus','vf',v=>v+' ms'],['spd','vs',v=>(+v).toFixed(2)+'×'],['pS','vp',v=>v+' ms'],['pW','vw',v=>v+' ms']].forEach(([i,o,f])=>$('#'+i).oninput=()=>$('#'+o).textContent=f($('#'+i).value));
-/* Fundido cruzado lineal: la cola de a se mezcla con el principio de b (n muestras) */
-function xfade(a,b,n){n=Math.max(0,Math.min(n,a.length>>1,b.length>>1));const o=new Float32Array(a.length+b.length-n);o.set(a);
- for(let i=0;i<n;i++)o[a.length-n+i]=a[a.length-n+i]*(1-i/n)+b[i]*(i/n);o.set(b.subarray(n),a.length);return o}
-function cat(...x){const o=new Float32Array(x.reduce((s,a)=>s+a.length,0));let p=0;x.forEach(a=>{o.set(a,p);p+=a.length});return o}
-function resample(d,sp){const n=Math.floor(d.length/sp),o=new Float32Array(n);for(let i=0;i<n;i++){const x=i*sp,j=x|0,f=x-j;o[i]=d[j]*(1-f)+(d[j+1]||0)*f}
- const F=Math.min(Math.floor(.003*SR),n>>1);for(let i=0;i<F;i++){o[i]*=i/F;o[n-1-i]*=i/F}return o}
+$('#gtext').oninput=refreshPlan;$('#ses').onchange=refreshPlan;
+document.querySelectorAll('.ex').forEach(b=>b.onclick=()=>{$('#gtext').value=b.textContent;refreshPlan()});
+[['fus','vf',v=>v+' ms'],['spd','vs',v=>(+v).toFixed(2)+'×'],['pS','vp',v=>v+' ms'],['pW','vw',v=>v+' ms'],['jn','vj',v=>v+' ms']].forEach(([i,o,f])=>$('#'+i).oninput=()=>$('#'+o).textContent=f($('#'+i).value));
 async function render(){refreshPlan();if(!plan.length){toast('Escribe un texto primero.',1);return null}
- const sp=+$('#spd').value,ps=Math.round($('#pS').value/1000*SR),pw=Math.round($('#pW').value/1000*SR),parts=[];
- const fu=Math.round($('#fus').value/1000*SR);
- for(const [wi,p] of plan.entries()){let wb=null;for(const s of p.segs){if(!s.c)continue;const d=resample(await getData(s.c),sp);
-  wb=!wb?d:s.ov?xfade(wb,d,fu):cat(wb,new Float32Array(ps),d)}
+ const sp=+$('#spd').value,ms=id=>Math.round($('#'+id).value/1000*SR),ps=ms('pS'),pw=ms('pW'),fu=ms('fus'),jn=ms('jn'),eq=$('#eq').checked,parts=[];
+ const get=async c=>{let d=await getData(c);if(eq){const g=normGain(d);d=d.map(v=>v*g)}return resample(d,sp)};
+ for(const [wi,p] of plan.entries()){let wb=null;for(const s of p.segs){if(!s.c)continue;const d=await get(s.c);
+   wb=!wb?d:s.ov?xfade(wb,d,fu,false):ps>0?cat(wb,new Float32Array(ps),d):xfade(wb,d,jn,true)}
   if(wb){parts.push(wb);if(wi<plan.length-1&&pw)parts.push(new Float32Array(pw))}}
  const len=parts.reduce((a,p)=>a+p.length,0);if(!len){toast('Ningún fragmento disponible para este texto.',1);return null}
- const out=new Float32Array(len);let o=0;parts.forEach(p=>{out.set(p,o);o+=p.length});return out}
+ const out=new Float32Array(len);let o=0;parts.forEach(p=>{out.set(p,o);o+=p.length});
+ let pk=0;for(let i=0;i<len;i++)pk=Math.max(pk,Math.abs(out[i]));if(pk>0){const g=.9/pk;for(let i=0;i<len;i++)out[i]*=g}
+ const miss=plan.some(p=>p.segs.some(s=>!s.c));if(miss)toast('Hay sonidos sin grabar: se han omitido (marcados en rojo).',1);
+ return out}
 $('#gplay').onclick=async()=>{const d=await render();if(d)preview(d)};
 $('#gdl').onclick=async()=>{const d=await render();if(d)dl(toWav(d),'frase.wav')};
 
-load().then(refreshPlan).catch(e=>toast('IndexedDB no disponible: '+e,1));
+load().then(()=>{refreshPlan();renderGuide()}).catch(e=>toast('IndexedDB no disponible: '+e,1));
